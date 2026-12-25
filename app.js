@@ -290,7 +290,8 @@ function wire() {
 
 // ---------- hang ----------
 let ac, master;
-function audio() { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); if (ac.state !== 'running') ac.resume(); try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch {} if (!master) { master = ac.createDynamicsCompressor(); master.connect(ac.destination); } return ac; }
+let recording = null; // felvétel alatt a telefon hangkezelése nem válthat csak-lejátszásra
+function audio() { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); if (ac.state !== 'running') ac.resume(); try { if (navigator.audioSession && !recording) navigator.audioSession.type = 'playback'; } catch {} if (!master) { master = ac.createDynamicsCompressor(); master.connect(ac.destination); } return ac; }
 function tone(n, t, len, v, dest) {
   const f = 440 * 2 ** ((n - 69) / 12), g = ac.createGain(), lp = ac.createBiquadFilter(), a = v / 127 * .32, end = t + Math.max(.08, len); lp.type = 'lowpass'; lp.frequency.setValueAtTime(Math.min(9000, f * 7), t); lp.frequency.exponentialRampToValueAtTime(Math.min(3000, f * 2.5), t + .7);
   g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(a, t + .006); g.gain.setTargetAtTime(a * .28, t + .01, .35); g.gain.setTargetAtTime(0, end, .06); lp.connect(g); g.connect(dest);
@@ -415,9 +416,91 @@ function dialogs() {
   // csak akkor lép ki, ha a böngésző valódi teljes képernyője tényleg be volt kapcsolva
   document.addEventListener('fullscreenchange', () => { if (document.fullscreenElement) nativeFs = true; else if (nativeFs) { nativeFs = false; if (Date.now() - fsAt > 800) setFull(false); } });
 }
+// ---------- kotta hangból ----------
+const A = { buf: null, off: 0, notes: null, data: null, beat0: null, lead: null, job: 0, src: null }, MAXS = 240;
+const show = id => { for (const s of ['aStart', 'aRec', 'aBusy', 'aRes']) $(s).hidden = s !== id; $('aBack').hidden = id !== 'aRes'; $('aMsg').textContent = ''; };
+const say = t => ($('aMsg').textContent = t);
+let engine;
+const loadEngine = () => engine = engine || new Promise((ok, no) => { // a felismerő nagy fájl, csak akkor töltjük be, amikor kell
+  const v = document.querySelector('script[src^="app.js"]').getAttribute('src').slice(6), s = document.createElement('script'); s.src = 'felismero.js' + v; s.onload = ok; s.onerror = () => { engine = null; s.remove(); no(Object.assign(new Error(), { code: 'engine' })); }; document.head.append(s);
+});
+function quiet() { A.src?.(); A.src = null; $('aHear').textContent = 'Kotta meghallgatása'; $('aOrig').textContent = 'Eredeti hang'; }
+function endRec() { const q = recording; recording = null; if (!q) return null; clearInterval(q.iv); q.node.onaudioprocess = null; for (const n of [q.node, q.mic, q.clicks]) try { n.disconnect(); } catch {} q.stream.getTracks().forEach(t => t.stop()); try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch {} return q; }
+async function record() {
+  stop(); quiet(); const bpm = Math.max(40, Math.min(200, +$('aBpm').value || 90)), time = $('aTime').value.split('/').map(Number), loud = $('aClick').checked, job = ++A.job;
+  let stream; say('Engedélyezd a mikrofont…');
+  try {
+    if (!navigator.mediaDevices?.getUserMedia) throw 0;
+    audio(); try { if (navigator.audioSession) navigator.audioSession.type = 'play-and-record'; } catch {}
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+  } catch (e) { try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch {} return say(e?.name === 'NotFoundError' ? 'Nem találok mikrofont ezen az eszközön.' : 'Itt nem érhető el a mikrofon. Engedélyezd a böngésző beállításaiban, vagy vedd fel a darabot a telefon hangrögzítőjével, és nyisd meg a fájlt.'); }
+  if (job !== A.job || !$('dAud').open) return stream.getTracks().forEach(t => t.stop());
+  const mic = ac.createMediaStreamSource(stream), node = ac.createScriptProcessor(4096, 1, 1), clicks = ac.createGain(); clicks.connect(ac.destination); mic.connect(node); node.connect(ac.destination);
+  const beat = 60 / bpm * 4 / time[1], t0 = ac.currentTime + .35 + beat * time[0], chunks = [], lvl = $('aLvl'), num = $('aBeat'); let first = null, next = -time[0], shown = null, n = 0;
+  const click = (t, hi) => { const o = ac.createOscillator(), g = ac.createGain(); o.frequency.value = hi ? 1600 : 1100; g.gain.setValueAtTime(.35, t); g.gain.exponentialRampToValueAtTime(.001, t + .05); o.connect(g); g.connect(clicks); o.start(t); o.stop(t + .06); };
+  node.onaudioprocess = e => {
+    const x = e.inputBuffer.getChannelData(0), t = e.playbackTime - 2 * 4096 / ac.sampleRate; let m = 0; for (const v of x) m = Math.max(m, Math.abs(v)); lvl.style.width = Math.min(100, m * 140) + '%';
+    if (t + 4096 / ac.sampleRate < t0 - .1) return; if (first === null) first = t; chunks.push(new Float32Array(x)); n += x.length;
+    if (n / ac.sampleRate > MAXS) finish();
+  };
+  const iv = setInterval(() => {
+    const now = ac.currentTime; while (t0 + next * beat < now + .2) { if (next < 0 || loud) click(Math.max(now, t0 + next * beat), next % time[0] === 0); next++; }
+    const b = Math.floor((now - t0) / beat); if (b !== shown) { shown = b; num.textContent = ((b % time[0]) + time[0]) % time[0] + 1; num.classList.toggle('hit', b % time[0] === 0); $('aTxt').textContent = b < 0 ? 'Beszámolás… a következő 1-nél kezdj játszani.' : `Felvétel: ${Math.floor((now - t0) / 60)}:${String(Math.floor(now - t0) % 60).padStart(2, '0')}. A számok mutatják az ütést.`; }
+  }, 25);
+  recording = { iv, node, mic, clicks, stream, bpm, time, get data() { return { chunks, n, first }; }, t0 }; show('aRec');
+}
+async function finish() {
+  const q = endRec(); if (!q) return; const { chunks, n, first } = q.data; if (n < ac.sampleRate / 2) { show('aStart'); return say('A felvétel túl rövid volt.'); }
+  const b = ac.createBuffer(1, n, ac.sampleRate), d = b.getChannelData(0); let i = 0; chunks.forEach(c => { d.set(c, i); i += c.length; });
+  await understand(b, { bpm: q.bpm, time: q.time, beat0: q.t0 - first });
+}
+async function openAudio(f) {
+  stop(); quiet(); audio(); show('aBusy'); $('aWhat').textContent = 'Hangfájl megnyitása…'; $('aPct').style.width = '0'; const job = ++A.job;
+  let b; try { const raw = await f.arrayBuffer(); b = await new Promise((ok, no) => { const p = ac.decodeAudioData(raw, ok, no); p?.catch?.(no); }); }
+  catch { if (job === A.job) { show('aStart'); say('Ezt a fájlt nem tudom lejátszani. MP3, M4A vagy WAV formátummal próbáld.'); } return; }
+  if (job === A.job) await understand(b, { bpm: null, time: $('aTime').value.split('/').map(Number), beat0: null, name: f.name.replace(/\.[^.]+$/, '') });
+}
+async function understand(buf, o) {
+  const job = ++A.job, gone = () => job !== A.job; show('aBusy'); $('aWhat').textContent = 'Felismerő betöltése…'; $('aPct').style.width = '0';
+  try {
+    await loadEngine(); const x = await Hang.resample(buf, 0, Math.min(buf.duration, MAXS)); if (gone()) return;
+    if (!x) { show('aStart'); return say('A felvételen nem hallok semmit. Vidd közelebb a mikrofont, és próbáld újra.'); }
+    const data = await Felismero.analyze(x, p => { if (gone()) return; $('aWhat').textContent = `Hangok felismerése… ${Math.round(p * 100)}%`; $('aPct').style.width = p * 100 + '%'; }, gone); if (gone() || !data) return;
+    Object.assign(A, { buf, data, beat0: o.beat0, bpm: o.bpm, lead: null, name: o.name || '', long: buf.duration > MAXS });
+    const t = o.time.join('/'); $('aTime2').value = t; $('aSens').value = 3; $('aMode').value = 'auto'; $('aUnit').value = 48; hear();
+    const r = guess(); if (!r) { show('aStart'); return say('Nem találtam felismerhető hangokat. Közelebbről, háttérzaj nélkül próbáld újra.'); }
+    show('aRes'); preview(r, true); if (A.long) say('A hangfájl első 4 percéből készült a kotta.');
+  } catch (e) { if (gone()) return; show('aStart'); say(e?.code === 'engine' ? 'A felismerőt nem sikerült letölteni. Ellenőrizd az internetkapcsolatot, és próbáld újra.' : 'A felismerés nem sikerült ezen az eszközön. Próbáld rövidebb felvétellel.'); }
+}
+const hear = () => (A.notes = Felismero.notes(A.data, Hang.LEVELS[+$('aSens').value][0], .3));
+const guess = () => Hang.toScore(A.notes, { rel: Hang.LEVELS[+$('aSens').value][1], bpm: A.bpm, time: $('aTime2').value.split('/').map(Number), unit: +$('aUnit').value, mode: $('aMode').value, beat0: A.beat0, lead: A.lead });
+function preview(r, fresh) {
+  quiet(); if (!r) return say('Ezzel a beállítással nem maradt hang. Válassz nagyobb érzékenységet.'); if (!fresh) say('');
+  A.score = r.score; A.score.title = A.name; $('aTempo').value = r.bpm; const [n, d] = r.score.time, L = $('aLead'), u = 384 / d; L.replaceChildren(); for (let i = 0; i < n; i++) L.add(new Option(`${i + 1}. ütés`, i * u)); L.value = Math.floor(r.lead / u) * u;
+  const box = $('aPrev'); box.replaceChildren(K.draw(r.score, { W: Math.max(360, Math.min(800, (box.clientWidth || 340) * 1.25)) }).svg);
+}
+function retune() { preview(guess()); }
+/* Egyszerű lejátszás az előnézethez */
+function listen(btn, startFn) { const on = A.src && A.srcBtn === btn; quiet(); if (on) return; audio(); const bus = ac.createGain(); bus.connect(master); const end = startFn(bus); A.srcBtn = btn; $(btn).textContent = 'Állj'; const tm = setTimeout(quiet, 1e3 * end.len + 400); A.src = () => { clearTimeout(tm); end.stop?.(); bus.disconnect(); }; }
+function hearScore(bus) { const P = K.perform(A.score), spt = 60 / A.score.tempo / K.Q, t0 = ac.currentTime + .1; let i = 0; const f = () => { while (i < P.notes.length && t0 + P.notes[i].t * spt < ac.currentTime + .8) { const n = P.notes[i++]; tone(n.n, Math.max(ac.currentTime, t0 + n.t * spt), n.len * spt * .95, n.v, bus); } }; f(); const iv = setInterval(f, 150); return { len: P.end * spt, stop: () => clearInterval(iv) }; }
+function hearOrig(bus) { const s = ac.createBufferSource(); s.buffer = A.buf; s.connect(bus); s.start(); return { len: Math.min(A.buf.duration, MAXS), stop: () => { try { s.stop(); } catch {} } }; }
+function audioDialog() {
+  TIMES.forEach(t => { $('aTime').add(new Option(t, t)); $('aTime2').add(new Option(t, t)); }); $('aTime').value = '4/4';
+  $('audio').onclick = () => { stop(); show('aStart'); $('dAud').showModal(); };
+  $('dAud').addEventListener('close', () => { A.job++; endRec(); quiet(); A.buf = A.data = A.notes = null; $('aPrev').replaceChildren(); });
+  $('aMic').onclick = record; $('aStop').onclick = finish; $('aFile').onclick = () => { audio(); $('aInp').click(); };
+  $('aInp').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) openAudio(f); };
+  $('aBack').onclick = () => { quiet(); show('aStart'); };
+  const bpm = v => { A.bpm = Math.max(20, Math.min(300, Math.round(v) || 90)); A.beat0 = null; if (A.lead === null) A.lead = +$('aLead').value || 0; retune(); };
+  $('aTempo').onchange = e => bpm(+e.target.value); $('aHalf').onclick = () => bpm($('aTempo').value / 2); $('aDbl').onclick = () => bpm($('aTempo').value * 2);
+  $('aTime2').onchange = () => { A.lead = null; retune(); }; $('aUnit').onchange = $('aMode').onchange = retune; $('aLead').onchange = e => { A.lead = +e.target.value; retune(); }; $('aSens').onchange = () => { hear(); retune(); };
+  $('aHear').onclick = () => listen('aHear', hearScore); $('aOrig').onclick = () => listen('aOrig', hearOrig);
+  $('aUse').onclick = () => { const s = K.clean(A.score); $('dAud').close(); load(s); setMode('e'); $('main').scrollTop = 0; };
+}
+
 // ---------- indulás ----------
 function start(d) {
-  build(); dialogs(); wire(); zoom = +store.get('kotta.zoom') || 1;
+  build(); dialogs(); audioDialog(); wire(); zoom = +store.get('kotta.zoom') || 1;
   let s = null; try { s = K.clean(d?.sc || (store.get('kotta.lib') || {})[store.get('kotta.cur')]); } catch {}
   sc = s || sample(); sel = { st: 0, i: sc.parts[0].length - 1 }; if (d?.sel && sc.parts[d.sel.st]?.[d.sel.i]) sel = d.sel;
   render(true); $('piano').scrollLeft = 38 * 14 - 20;

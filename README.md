@@ -22,8 +22,13 @@ Magyar nyelvű, böngészőben futó kottaszerkesztő. Érintőképernyőn és s
 - Ütem- és hangnemváltás darab közben
 - Violin-, basszus- és altkulcs, zongora, ének + zongora
 - Teljes képernyős nézet a kész kottához
+- Kotta készítése felvételből vagy hangfájlból
 - Lejátszás, visszavonás, automatikus mentés a böngészőben
 - Mentés PNG, PDF, SVG, MusicXML + MIDI (ZIP) és szerkeszthető JSON formátumban
+
+## Kotta hangból
+
+A mikrofon ikonnal felvehetsz vagy megnyithatsz egy hanganyagot (legfeljebb 4 perc), és az alkalmazás leírja a kottáját. A felismerés a készüléken fut, a hang nem kerül fel sehova. Egy hangszerrel vagy énekhanggal, zaj nélkül működik jól; teljes zenekari vagy énekes felvételből csak vázlat lesz. Az eredményt érdemes átnézni.
 
 ## Felépítés
 
@@ -32,6 +37,8 @@ Magyar nyelvű, böngészőben futó kottaszerkesztő. Érintőképernyőn és s
 | `index.html` | Oldalszerkezet és stílusok |
 | `app.js` | Felület: eszköztár, koppintás, billentyűk, lejátszás, mentés |
 | `kotta.js` | Kottamotor: adatmodell, ütemekre osztás, rajzolás, exportok |
+| `hang.js` | Felismert hangokból kotta: tempó, ritmus, hangnem, két kéz |
+| `felismero.js` | A Spotify Basic Pitch hangfelismerő modellje TensorFlow.js-sel (Apache 2.0, lásd `felismero-LICENSE.txt`; készítése: `tools/`) |
 | `sw.js`, `manifest.json`, `icon-*.png` | Telepíthetőség és internet nélküli működés |
 | `vexflow.js` | VexFlow 4.2.5 kottarajzoló könyvtár (MIT licenc, lásd `vexflow-LICENSE.txt`) |
 

@@ -31,7 +31,7 @@ header .b{display:grid;place-items:center;padding:0 10px}header .b:hover:not(:di
 header svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 #play{background:#fff;color:var(--wine);display:flex;gap:7px;align-items:center;padding:0 14px 0 11px;font-weight:600}#play svg{fill:currentColor;width:16px;height:16px;stroke-width:1.5}
 #export{font-weight:600;border:1.5px solid #ffffff80;padding:0 14px}#export:hover{background:var(--wine2)}
-@media(max-width:560px){#name{flex:1 0 100%;min-height:36px}#play{margin-left:auto}#play span{display:none}#play{padding:0 14px}}
+@media(max-width:560px){header .b{min-width:40px;width:40px;padding:0}header #export{padding:0 12px}#name{flex:1 0 100%;min-height:36px}#play{margin-left:auto}#play span{display:none}#play{padding:0 14px}}
 </style>
 <header>
 <button id="name" title="Cím és beállítások"></button>
@@ -39,6 +39,7 @@ header svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;s
 <button class="b" id="redo" aria-label="Újra" title="Újra (Ctrl+Y)"><svg viewBox="0 0 24 24"><path d="m16 5 5 5-5 5M21 10H10a6 6 0 0 0 0 12h3"/></svg></button>
 <button class="b" id="setup" aria-label="Beállítások" title="Hangnem, ütem, szólamok"><svg viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="3"/><circle cx="8" cy="17" r="3"/></svg></button>
 <button class="b" id="files" aria-label="Kottáim" title="Kottáim"><svg viewBox="0 0 24 24"><path d="M3 6h6l2 3h10v11H3z"/></svg></button>
+<button class="b" id="audio" aria-label="Kotta hangból" title="Kotta készítése hangból"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
 <button id="play" aria-label="Lejátszás" title="Lejátszás (szóköz)"><svg viewBox="0 0 16 16"><path d="M3 2l11 6-11 6z"/></svg><span>Lejátszás</span></button>
 <button id="export">Mentés</button>
 <claude-people></claude-people><claude-comment></claude-comment><claude-share></claude-share>
@@ -113,7 +114,35 @@ dialog input,dialog select{height:46px;border:1.5px solid var(--c6);border-radiu
 <p class="msg">A már beírt hangok magassága nem változik, csak az előjegyzésük.</p>
 <div class="a"><button class="p" id="cOk">Kész</button><button class="s" type="button" id="cDel">Váltás törlése</button><button class="s" type="button" data-close>Mégse</button></div>
 <div id="cHave"><p class="msg">Váltások ebben a kottában:</p><div class="a" id="cList" style="margin-top:4px"></div></div></form></dialog>
+<style>
+#dAud{width:min(720px,calc(100vw - 24px))}
+#aGo{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}#aGo button{flex:1 1 200px;min-height:56px}
+.chk{display:flex!important;align-items:center;gap:10px;grid-column:1/-1}.chk input{width:22px;height:22px;flex:none}
+#aRec,#aBusy{text-align:center}#aBeat{font:400 96px/1 'Libre Caslon Text',Georgia,serif;color:var(--wine2);height:110px;margin:8px 0}#aBeat.hit{color:var(--sel)}
+.bar{height:10px;border-radius:5px;background:#8884;overflow:hidden;margin:14px 0}.bar i{display:block;height:100%;width:0;background:var(--sel)}
+#aPrev{background:#fff;border-radius:8px;max-height:min(38vh,340px);overflow:auto;border:1.5px solid #b9a7ad;margin-bottom:14px}#aPrev svg{display:block;width:100%;height:auto}
+.tmp{display:grid;grid-template-columns:52px minmax(0,1fr) 52px;gap:6px}.tmp button{border:1.5px solid currentColor;font-weight:600}
+@media(max-width:420px){#aRes .g{grid-template-columns:minmax(0,1fr)}}
+</style>
+<dialog id="dAud" aria-labelledby="hAud"><h2 id="hAud">Kotta hangból</h2>
+<div id="aStart"><p class="msg" style="margin:0 0 16px">Játszd el vagy énekeld el a darabot, vagy nyiss meg egy hangfájlt. Egyetlen hangszer vagy énekhang, csendes környezetben felvéve adja a legjobb kottát. A hang nem hagyja el a készülékedet.</p>
+<div class="g"><label>Tempó a felvételhez<input id="aBpm" type="number" min="40" max="200" value="90" inputmode="numeric"></label><label>Ütemmutató<select id="aTime"></select></label>
+<label class="chk"><input type="checkbox" id="aClick"> Kattogjon felvétel közben is (csak fülhallgatóval)</label></div>
+<div id="aGo"><button class="p" id="aMic">Felvétel indítása</button><button class="s" id="aFile">Hangfájl megnyitása</button></div></div>
+<div id="aRec" hidden><div id="aBeat" aria-hidden="true">1</div><p id="aTxt" role="status"></p><div class="bar"><i id="aLvl"></i></div><button class="p" id="aStop">Kész, írd le</button></div>
+<div id="aBusy" hidden><p id="aWhat" role="status"></p><div class="bar"><i id="aPct"></i></div></div>
+<div id="aRes" hidden><div id="aPrev"></div>
+<div class="a" style="margin:0 0 18px"><button class="p" id="aUse">Megnyitás új kottaként</button><button class="s" id="aHear">Kotta meghallgatása</button><button class="s" id="aOrig">Eredeti hang</button></div>
+<div class="g"><label>Tempó (negyed/perc)<span class="tmp"><button type="button" id="aHalf" aria-label="Fele tempó">÷2</button><input id="aTempo" type="number" min="20" max="300" inputmode="numeric"><button type="button" id="aDbl" aria-label="Dupla tempó">×2</button></span></label>
+<label>Ütemmutató<select id="aTime2"></select></label>
+<label>Legrövidebb hang<select id="aUnit"><option value="96">negyed</option><option value="48" selected>nyolcad</option><option value="24">tizenhatod</option></select></label>
+<label>Első hang helye<select id="aLead"></select></label>
+<label>Mit írjon le?<select id="aMode"><option value="auto">Döntse el magától</option><option value="melody">Csak a dallamot</option><option value="piano">Zongora, két kéz</option></select></label>
+<label>Érzékenység<select id="aSens"><option value="1">Csak a biztos hangok</option><option value="2">Kevesebb hang</option><option value="3" selected>Közepes</option><option value="4">Több hang</option><option value="5">A halk hangok is</option></select></label></div>
+</div>
+<p class="msg" id="aMsg" role="status"></p><div class="a" style="margin-top:6px"><button class="s" id="aBack" hidden>Másik hang</button><button class="s" data-close>Bezárás</button></div>
+<input type="file" id="aInp" accept="audio/*,video/*,.mp3,.wav,.m4a,.aac,.ogg,.flac" hidden></dialog>
 <dialog id="dExp" aria-labelledby="hExp"><h2 id="hExp">Mentés és exportálás</h2><div class="fmt" id="fmt"></div><p class="msg" id="xMsg" role="status"></p><button class="p" id="xShare" hidden>Fájl mentése vagy megosztása</button><div class="a"><button class="s" data-close>Bezárás</button></div></dialog>
 <dialog id="dLib" aria-labelledby="hLib"><h2 id="hLib">Kottáim</h2><div class="lib" id="lib"></div><p class="msg" id="lMsg" role="status">A kották ebben a böngészőben tárolódnak. Biztonsági másolatnak ments szerkeszthető fájlt is.</p><div class="a"><button class="p" id="new">Új kotta</button><button class="s" id="open">Fájl megnyitása</button><button class="s" data-close>Bezárás</button></div><input type="file" id="file" accept=".json,application/json" hidden></dialog>
-<script src="vexflow.js?v=6"></script><script src="kotta.js?v=6"></script><script src="app.js?v=6"></script>
+<script src="vexflow.js?v=7"></script><script src="kotta.js?v=7"></script><script src="hang.js?v=7"></script><script src="app.js?v=7"></script>
 </body></html>
