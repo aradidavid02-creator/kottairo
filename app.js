@@ -1,7 +1,7 @@
 /* app.js – a felület: eszköztár, koppintás, billentyűzet, lejátszás, mentés. */
 {
 const $ = id => document.getElementById(id), K = Kotta, svgNS = 'http://www.w3.org/2000/svg';
-let sc, sel = { st: 0, i: -1 }, mode = 'w', cur = { d: 4, dot: false, trip: false, acc: null, chord: false }, zoom = 1, fs = false, view, past = [], future = [], playing = null;
+let sc, sel = { st: 0, i: -1 }, mode = 'w', cur = { d: 4, dot: false, trip: false, acc: null, chord: false }, zoom = 1, fs = false, nativeFs = false, fsAt = 0, view, past = [], future = [], playing = null;
 const store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
 const DN = { 1: 'egész', 2: 'fél', 4: 'negyed', 8: 'nyolcad', 16: 'tizenhatod', 32: 'harmincketted' };
 
@@ -47,10 +47,11 @@ function reveal() {
 /* Teljes képernyő: csak a kész kotta, eszközök és kijelölés nélkül. Ahol a böngésző engedi,
    a valódi teljes képernyőt is bekapcsolja; iPhone-on az oldal tölti ki a helyet. */
 function setFull(on) {
-  if (on === fs) return; stop(); fs = on; document.body.classList.toggle('fs', on);
+  if (on === fs) return; stop(); fs = on; fsAt = Date.now(); document.body.classList.toggle('fs', on);
   const b = $('full'), t = on ? 'Kilépés a teljes képernyőből' : 'Teljes képernyő'; b.ariaLabel = b.title = t;
   b.querySelector('path').setAttribute('d', on ? 'M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5' : 'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5');
-  try { if (on) document.documentElement.requestFullscreen?.()?.catch(() => {}); else if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); } catch {}
+  const ios = /iP(hone|od|ad)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  try { if (on && !ios) document.documentElement.requestFullscreen?.()?.catch(() => {}); else if (!on && document.fullscreenElement) document.exitFullscreen().catch(() => {}); } catch {}
   render();
 }
 
@@ -399,7 +400,9 @@ function dialogs() {
   $('file').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; try { const s = K.clean(JSON.parse(await f.text())); if ((store.get('kotta.lib') || {})[s.id]) s.id = K.blank().id; load(s); $('dLib').close(); } catch { $('lMsg').textContent = 'Ez a fájl nem innen mentett kottafájl (.json), ezért nem nyitható meg.'; } };
   $('undo').onclick = () => travel(past, future); $('redo').onclick = () => travel(future, past); $('play').onclick = toggle;
   const z = f => { zoom = Math.max(.6, Math.min(2.2, zoom * f)); store.set('kotta.zoom', zoom); stop(); render(true); }; $('zi').onclick = () => z(1.15); $('zo').onclick = () => z(1 / 1.15);
-  $('full').onclick = () => setFull(!fs); document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) setFull(false); });
+  if ($('full')) $('full').onclick = () => setFull(!fs);
+  // csak akkor lép ki, ha a böngésző valódi teljes képernyője tényleg be volt kapcsolva
+  document.addEventListener('fullscreenchange', () => { if (document.fullscreenElement) nativeFs = true; else if (nativeFs) { nativeFs = false; if (Date.now() - fsAt > 800) setFull(false); } });
 }
 // ---------- indulás ----------
 function start(d) {
@@ -412,5 +415,9 @@ function start(d) {
 const hot = window.claude?.hot; hot?.snapshot?.(() => ({ sc, sel }));
 if (hot?.ready) hot.ready(start); else start(hot?.data);
 // Önálló webalkalmazásként: internet nélküli működés, tartós tárhely
-if (!hosted && location.protocol.startsWith('http')) { navigator.serviceWorker?.register('sw.js').catch(() => {}); navigator.storage?.persist?.().catch(() => {}); }
+if (!hosted && location.protocol.startsWith('http')) {
+  const sw = navigator.serviceWorker, had = sw?.controller, t0 = Date.now(); sw?.register('sw.js').catch(() => {});
+  // új verzió érkezett indulás közben: egyszeri újratöltés, a kotta automatikusan mentve van
+  sw?.addEventListener('controllerchange', () => { if (had && Date.now() - t0 < 15000 && !past.length && !document.querySelector('dialog[open]')) location.reload(); }, { once: true });
+  navigator.storage?.persist?.().catch(() => {}); }
 }
