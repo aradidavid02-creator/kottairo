@@ -1,6 +1,6 @@
 /* kotta.js – a kottaszerkesztő "motorja": adatmodell, ütemezés, rajzolás, exportok.
    Nem tud a felületről, ezért telefonos alkalmazásba változtatás nélkül átvihető.
-   Hang: {k:[{s,a}], d, dot, trip, rest, tie, slur, art:[], dyn, ly, ch}
+   Hang: {k:[{s,a}], d, dot, trip, rest, tie, slur, sep (külön zászló, gerenda nélkül), art:[], dyn, ly, ch}
    s = hangfok (oktáv*7 + 0..6, C=0), a = módosítás félhangban, d = 1,2,4,8,16,32 */
 const Kotta = (() => {
   const Q = 96, LET = 'CDEFGAB', SEMI = [0, 2, 4, 5, 7, 9, 11];
@@ -70,6 +70,17 @@ const Kotta = (() => {
     if (g.length) out.push(g);
     return out;
   };
+  /* Mely hangok kerülnek közös gerendára. A sep jelű hang önálló zászlót kap; all: a jelölés nélküli alapállapot. */
+  function beamRuns(sc, m, ps, all) {
+    const VF = Vex.Flow, ns = ps.map(p => { const v = new VF.StaveNote({ keys: ['b/4'], duration: p.d + (p.e.rest ? 'r' : ''), dots: p.dot ? 1 : 0 }); if (p.dot) VF.Dot.buildAndAttach([v]); return v; });
+    groups(ps).forEach(g => new VF.Tuplet(g.map(j => ns[j]), { num_notes: 3, notes_occupied: 2 }));
+    const out = [];
+    VF.Beam.generateBeams(ns, { groups: VF.Beam.getDefaultBeamGroups(timeAt(sc, m).join('/')) }).forEach(b => {
+      let run = []; const end = () => { if (run.length > 1) out.push(run); run = []; };
+      b.getNotes().forEach(v => { const j = ns.indexOf(v); if (ps[j].e.sep && !all) end(); else run.push(j); }); end();
+    });
+    return out;
+  }
   /* Kiegészítő szünetek a hiányos ütemek végére (kis értéktől a nagy felé). */
   function padBar(sc, m, ps) {
     const len = ps.reduce((a, p) => a + p.len, 0), rem = cap(sc, m) - len;
@@ -126,8 +137,8 @@ const Kotta = (() => {
           }
           return v;
         });
-        const tups = groups(ps).map(g => new VF.Tuplet(g.map(j => notes[j]), { num_notes: 3, notes_occupied: 2, ratioed: false, bracketed: g.length < 3 || g.some(j => ps[j].d < 8 || ps[j].e.rest) }));
-        const beams = VF.Beam.generateBeams(notes, { groups: VF.Beam.getDefaultBeamGroups(timeAt(sc, m).join('/')) });
+        const tups = groups(ps).map(g => new VF.Tuplet(g.map(j => notes[j]), { num_notes: 3, notes_occupied: 2, ratioed: false, bracketed: g.length < 3 || g.some(j => ps[j].d < 8 || ps[j].e.rest || ps[j].e.sep) }));
+        const beams = beamRuns(sc, m, ps).map(g => new VF.Beam(g.map(j => notes[j]), true));
         notes.forEach((v, j) => {
           const p = ps[j]; if (!p.first) return;
           (p.e.art || []).forEach(a => {
@@ -344,7 +355,7 @@ const Kotta = (() => {
     const part = st => B.map((bar, m) => {
       const ps = padBar(sc, m, bar[st]), prev = m ? B[m - 1][st] : [], lp = prev[prev.length - 1];
       const tied = k => !!lp && lp.out && !lp.e.rest && lp.e.k.some(q => q.s === k.s && q.a === k.a);
-      const acc = accidentals(sc, ps, tied, m), gs = groups(ps);
+      const acc = accidentals(sc, ps, tied, m), gs = groups(ps), runs = beamRuns(sc, m, ps), lev = j => Math.log2(ps[j].d) - 2;
       let x = `<measure number="${m + (pick ? 0 : 1)}"${pick && !m ? ' implicit="yes"' : ''}>`;
       if (rep[m]?.s) x += '<barline location="left"><bar-style>heavy-light</bar-style><repeat direction="forward"/></barline>';
       if (!m) x += `<attributes><divisions>${Q}</divisions><key><fifths>${sc.key}</fifths></key><time><beats>${sc.time[0]}</beats><beat-type>${sc.time[1]}</beat-type></time><clef><sign>${CL[sc.clefs[st]]}</line></clef></attributes>`;
@@ -363,6 +374,11 @@ const Kotta = (() => {
           x += `<duration>${Math.round(p.len)}</duration>` + (tin ? '<tie type="stop"/>' : '') + (tout ? '<tie type="start"/>' : '') + '<voice>1</voice>' + (p.whole ? '' : `<type>${TY[p.d]}</type>`) + (p.dot ? '<dot/>' : '');
           if (k && acc[j][c] !== null) x += `<accidental>${AC[acc[j][c]]}</accidental>`;
           if (p.trip) x += '<time-modification><actual-notes>3</actual-notes><normal-notes>2</normal-notes></time-modification>';
+          const run = !c && runs.find(g => g.includes(j));
+          if (run) for (let q = run.indexOf(j), l = 1; l <= lev(j); l++) {
+            const a = q > 0 && lev(run[q - 1]) >= l, b = q < run.length - 1 && lev(run[q + 1]) >= l;
+            x += `<beam number="${l}">${a && b ? 'continue' : b ? 'begin' : a ? 'end' : q ? 'backward hook' : 'forward hook'}</beam>`;
+          }
           let nt = (tin ? '<tied type="stop"/>' : '') + (tout ? '<tied type="start"/>' : '');
           if (!c) {
             if (p.first && !p.pad) { const a = evs[i - 1]?.slur, b = e.slur && evs[i + 1]; if (a && !b) nt += '<slur number="1" type="stop"/>'; if (b && !a) nt += '<slur number="1" type="start"/>'; }
@@ -439,7 +455,7 @@ const Kotta = (() => {
       if (!e || ![1, 2, 4, 8, 16, 32].includes(e.d)) return null;
       const r = { d: e.d }, k = (Array.isArray(e.k) ? e.k : []).filter(k => k && int(k.s, 0, 69, -1) >= 0 && int(k.a, -2, 2, 9) < 9).map(k => ({ s: k.s, a: k.a })).sort((a, b) => a.s - b.s);
       if (e.rest || !k.length) r.rest = true; else r.k = k;
-      for (const f of ['trip', 'tie', 'slur']) if (e[f]) r[f] = true;
+      for (const f of ['trip', 'tie', 'slur', 'sep']) if (e[f]) r[f] = true;
       if (e.dot && e.d < 32) r.dot = true;
       const art = (Array.isArray(e.art) ? e.art : []).filter(a => ['a.', 'a-', 'a>', 'a^', 'a@a'].includes(a)); if (art.length) r.art = art;
       if (['pp', 'p', 'mp', 'mf', 'f', 'ff', 'sf'].includes(e.dyn)) r.dyn = e.dyn;
@@ -451,5 +467,5 @@ const Kotta = (() => {
     if (typeof o.id === 'string' && /^k[a-z0-9]+$/.test(o.id)) b.id = o.id;
     return b;
   }
-  return { Q, CLEF, LEN, SEL, timeAt, keyAt, ticks, full, cap, midi, keyAlt, spell, name, layout, draw, perform, toMidi, toMusicXML, toSVG, toPNG, toPDF, blank, clean };
+  return { Q, CLEF, LEN, SEL, timeAt, keyAt, ticks, beamRuns, full, cap, midi, keyAlt, spell, name, layout, draw, perform, toMidi, toMusicXML, toSVG, toPNG, toPDF, blank, clean };
 })();

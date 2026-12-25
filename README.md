@@ -17,6 +17,7 @@ Magyar nyelvű, böngészőben futó kottaszerkesztő. Érintőképernyőn és s
 ## Mit tud?
 
 - Hangok beírása a vonalrendszerre koppintva, a képernyő-zongorával vagy a C–H billentyűkkel
+- Nyolcadok és rövidebb hangok közös gerendával vagy külön zászlóval
 - Pontozás, triola, szünet, akkord, átkötés, kötőív, ismétlőjel, hangerő, artikuláció, dalszöveg, akkordjel
 - Ütem- és hangnemváltás darab közben
 - Violin-, basszus- és altkulcs, zongora, ének + zongora

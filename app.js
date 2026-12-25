@@ -1,7 +1,7 @@
 /* app.js – a felület: eszköztár, koppintás, billentyűzet, lejátszás, mentés. */
 {
 const $ = id => document.getElementById(id), K = Kotta, svgNS = 'http://www.w3.org/2000/svg';
-let sc, sel = { st: 0, i: -1 }, mode = 'w', cur = { d: 4, dot: false, trip: false, acc: null, chord: false }, zoom = 1, fs = false, nativeFs = false, fsAt = 0, view, past = [], future = [], playing = null;
+let sc, sel = { st: 0, i: -1 }, mode = 'w', cur = { d: 4, dot: false, trip: false, sep: false, acc: null, chord: false }, zoom = 1, fs = false, nativeFs = false, fsAt = 0, view, past = [], future = [], playing = null;
 const store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
 const DN = { 1: 'egész', 2: 'fél', 4: 'negyed', 8: 'nyolcad', 16: 'tizenhatod', 32: 'harmincketted' };
 
@@ -70,7 +70,7 @@ function altHere(st, i, s) {
   (bars[m]?.[st] || []).forEach(p => { if (p.t < t && !p.e.rest) p.e.k.forEach(k => { if (k.s === s) a = k.a; }); });
   return a;
 }
-const mk = k => { const e = { d: cur.d }; if (cur.dot) e.dot = true; if (cur.trip) e.trip = true; if (k) e.k = [k]; else e.rest = true; return e; };
+const mk = k => { const e = { d: cur.d }; if (cur.dot) e.dot = true; if (cur.trip) e.trip = true; if (cur.sep && cur.d > 4 && k) e.sep = true; if (k) e.k = [k]; else e.rest = true; return e; };
 const toNote = (e, k) => { delete e.rest; e.k = [k]; };
 function addKey(e, k) { if (e.k.some(q => q.s === k.s && q.a === k.a)) return; e.k.push(k); e.k.sort((a, b) => a.s - b.s || a.a - b.a); }
 /* Hang felvétele: beszúrás a kijelölt után, akkord bővítése, vagy a kijelölt átírása */
@@ -101,11 +101,20 @@ function dur(o) {
   if (mode === 'e') change(() => { const e = ev(); if (!e) return; for (const f in o) { if (o[f]) e[f] = o[f]; else delete e[f]; } if (e.d === 32) delete e.dot; });
   panel();
 }
+/* Külön zászló vagy közös gerenda. Visszakapcsoláskor az egész csoport újra összeér. */
+function separate() {
+  cur.sep = !cur.sep;
+  if (mode === 'e') change(() => {
+    const e = ev(); if (!e || e.rest) return; if (cur.sep) { e.sep = true; return; }
+    delete e.sep; K.layout(sc).bars.forEach((b, m) => { const ps = b[sel.st]; if (ps.some(p => p.i === sel.i)) K.beamRuns(sc, m, ps, true).forEach(g => { if (g.some(j => ps[j].i === sel.i)) g.forEach(j => delete ps[j].e.sep); }); });
+  });
+  panel();
+}
 function flag(f) { change(() => { const e = ev(); if (!e || (f === 'tie' && e.rest)) return; if (e[f]) delete e[f]; else e[f] = true; }); }
 function art(a) { change(() => { const e = ev(); if (!e) return; const s = new Set(e.art || []); s.has(a) ? s.delete(a) : s.add(a); if (s.size) e.art = [...s]; else delete e.art; }); }
 function go(n) { stop(); sel = { st: sel.st, i: Math.max(mode === 'w' ? -1 : 0, Math.min(part().length - 1, sel.i + n)) }; if (mode === 'e') sync(); render(); ev()?.k?.forEach(blip); }
-function sync() { const e = ev(); if (e) { cur.d = e.d; cur.dot = !!e.dot; cur.trip = !!e.trip; } }
-function setMode(m) { mode = m; if (m === 'e') { if (sel.i < 0 && part().length) sel.i = 0; cur.acc = null; sync(); } render(true); }
+function sync() { const e = ev(); if (e) { cur.d = e.d; cur.dot = !!e.dot; cur.trip = !!e.trip; cur.sep = !!e.sep; } }
+function setMode(m) { mode = m; if (m === 'e') { if (sel.i < 0 && part().length) sel.i = 0; cur.acc = null; sync(); } else cur.sep = false; render(true); }
 function repeat(w) { const h = selHit(); if (!h) return; change(() => { const r = sc.rep[h.m] = { ...sc.rep[h.m] }; if (r[w]) delete r[w]; else r[w] = 1; if (!r.s && !r.e) delete sc.rep[h.m]; }); }
 
 // ---------- eszköztár ----------
@@ -129,6 +138,8 @@ function build() {
   [1, 2, 4, 8, 16, 32].forEach((d, i) => tool(a, 'd' + d, DN[d] + ' hang', noteIcon(d), () => dur({ d }), `${DN[d]} (${i + 1})`));
   tool(a, 'dot', 'Pontozott', icon('<circle cx="11" cy="17" r="5" fill="currentColor"/><circle cx="23" cy="17" r="2" fill="currentColor"/>'), () => dur({ dot: !cur.dot }), 'Pontozott (.)');
   tool(a, 'trip', 'Triola', icon('<path d="M4 20v-6h6M20 14h6v6"/><text x="15" y="20" text-anchor="middle" font-size="15" font-style="italic" font-family="Georgia,serif" fill="currentColor" stroke="none">3</text>'), () => dur({ trip: !cur.trip }));
+  const sp = document.createElement('span'); sp.style.cssText = 'display:flex;gap:6px;align-items:center'; sp.append('Külön', G([['noteheadBlack', 6, 40], 'M16.4 39V12', ['flag8thUp', 15.7, 12], ['noteheadBlack', 30, 40], 'M40.4 39V12', ['flag8thUp', 39.7, 12]], '2 4 50 44'));
+  tool(a, 'sep', 'Külön, összevonás nélkül', sp, separate, 'A nyolcadok és rövidebb hangok ne legyenek összevonva (K)');
   tool(a, 'rest', 'Szünet', 'Szünet', rest, 'Szünet a kiválasztott értékkel (0)');
   gap(a);
   tool(a, 'a1', 'Kereszt', G([['accidentalSharp', 10, 24]], '4 2 24 44'), () => acc(1), 'Kereszt (+)');
@@ -179,7 +190,7 @@ function build() {
 function panel() {
   const on = (id, v) => B[id].setAttribute('aria-pressed', !!v), e = ev(), h = sel.i >= 0 && view ? selHit() : null;
   on('mw', mode === 'w'); on('me', mode === 'e');
-  [1, 2, 4, 8, 16, 32].forEach(d => on('d' + d, cur.d === d)); on('dot', cur.dot); on('trip', cur.trip); on('chord', cur.chord); B.dot.disabled = cur.d === 32;
+  [1, 2, 4, 8, 16, 32].forEach(d => on('d' + d, cur.d === d)); on('dot', cur.dot); on('trip', cur.trip); on('sep', cur.sep && cur.d > 4); B.sep.disabled = cur.d < 8 || (mode === 'e' && (!e || !!e.rest)); on('chord', cur.chord); B.dot.disabled = cur.d === 32;
   const one = mode === 'e' && e && !e.rest ? (e.k[sel.k] || (e.k.length === 1 ? e.k[0] : null)) : null;
   [1, -1, 0].forEach(a => on('a' + a, mode === 'w' ? cur.acc === a : one && one.a === a && (a || K.keyAlt(sc, one.s, h?.m))));
   on('tie', e?.tie); on('slur', e?.slur); ['a.', 'a-', 'a>', 'a^', 'a@a'].forEach(a => { on(a, e?.art?.includes(a)); B[a].disabled = !e; });
@@ -189,7 +200,7 @@ function panel() {
   const what = e && (e.rest ? DN[e.d] + ' szünet' : e.k.map(K.name).join(' + ') + ', ' + DN[e.d]);
   const hint = $('hint').firstElementChild; hint.replaceChildren(); const b = document.createElement('b');
   if (mode === 'w') {
-    b.textContent = (cur.dot ? 'pontozott ' : '') + DN[cur.d] + (cur.trip ? ' triola' : '');
+    b.textContent = (cur.sep && cur.d > 4 ? 'külön ' : '') + (cur.dot ? 'pontozott ' : '') + DN[cur.d] + (cur.trip ? ' triola' : '');
     hint.append(cur.chord && e && !e.rest ? 'Akkord: a következő hang ehhez adódik: ' + what : ''); if (!(cur.chord && e && !e.rest)) hint.append(b, ' – koppints a kottára vagy a zongorára');
   } else if (e) { b.textContent = what; hint.append('Kijelölve: ', b, '. Húzd, vagy válassz új értéket.'); } else hint.append('Koppints egy hangra a javításhoz.');
 }
@@ -271,7 +282,7 @@ function wire() {
     }
     else if (e.key === 'ArrowLeft') go(-1); else if (e.key === 'ArrowRight') go(1); else if (e.key === 'ArrowUp') shift(1); else if (e.key === 'ArrowDown') shift(-1);
     else if (c === 'backspace' || c === 'delete') del(); else if (c === '0' || c === 'r') rest(); else if (c === '.' || c === ',') { if (cur.d < 32) dur({ dot: !cur.dot }); }
-    else if (c === 't') flag('tie'); else if (c === 'l') flag('slur'); else if (c === '+' || c === '#') acc(1); else if (c === '-') acc(-1); else if (c === '=') acc(0);
+    else if (c === 't') flag('tie'); else if (c === 'l') flag('slur'); else if (c === 'k') { if (!B.sep.disabled) separate(); } else if (c === '+' || c === '#') acc(1); else if (c === '-') acc(-1); else if (c === '=') acc(0);
     else if (c === ' ' && e.target.tagName !== 'BUTTON') toggle(); else if (c === 'escape') { cur.chord = false; cur.acc = null; setMode(mode === 'w' ? 'e' : 'w'); } else hit = false;
     if (hit) e.preventDefault();
   });
