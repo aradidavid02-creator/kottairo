@@ -4,13 +4,15 @@ Magyar nyelvű, böngészőben futó kottaszerkesztő. Érintőképernyőn és s
 
 ## Indítás
 
-Nincs szükség telepítésre vagy fordításra: nyisd meg az `index.html` fájlt egy böngészőben. Helyi szerverrel is futtatható:
+**Számítógépen:** töltsd le a repót, és nyisd meg az `index.html` fájlt egy böngészőben. Telepíteni nem kell semmit.
 
-```
-python3 -m http.server 8000
-```
+**iPhone-on és iPaden:** a letöltött fájlból nem indul el, mert az iOS a helyi HTML-fájlokat csak előnézetben mutatja. Webcímről kell megnyitni:
 
-Ezután nyisd meg a <http://localhost:8000> címet.
+1. A repó **Settings → Pages** oldalán a **Branch** legyen `main`, a mappa `/ (root)`, majd **Save**. (Ingyenes GitHub-fiókkal ehhez a repónak nyilvánosnak kell lennie.)
+2. Nyisd meg a kapott címet a telefonon, Safariban.
+3. **Megosztás → Főképernyőhöz adás.** Innentől saját ikonról, teljes képernyőn és internet nélkül is fut.
+
+**Androidon** ugyanígy, Chrome-ban: **menü → Hozzáadás a kezdőképernyőhöz**.
 
 ## Mit tud?
 
@@ -28,6 +30,7 @@ Ezután nyisd meg a <http://localhost:8000> címet.
 | `index.html` | Oldalszerkezet és stílusok |
 | `app.js` | Felület: eszköztár, koppintás, billentyűk, lejátszás, mentés |
 | `kotta.js` | Kottamotor: adatmodell, ütemekre osztás, rajzolás, exportok |
+| `sw.js`, `manifest.json`, `icon-*.png` | Telepíthetőség és internet nélküli működés |
 | `vexflow.js` | VexFlow 4.2.5 kottarajzoló könyvtár (MIT licenc, lásd `vexflow-LICENSE.txt`) |
 
 A `kotta.js` nem függ a felület kódjától, így telefonos vagy tabletes alkalmazásba is átvihető.

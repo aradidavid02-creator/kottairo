@@ -266,7 +266,7 @@ function wire() {
 
 // ---------- hang ----------
 let ac, master;
-function audio() { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === 'suspended') ac.resume(); if (!master) { master = ac.createDynamicsCompressor(); master.connect(ac.destination); } return ac; }
+function audio() { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); if (ac.state !== 'running') ac.resume(); try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch {} if (!master) { master = ac.createDynamicsCompressor(); master.connect(ac.destination); } return ac; }
 function tone(n, t, len, v, dest) {
   const f = 440 * 2 ** ((n - 69) / 12), g = ac.createGain(), lp = ac.createBiquadFilter(), a = v / 127 * .32, end = t + Math.max(.08, len); lp.type = 'lowpass'; lp.frequency.setValueAtTime(Math.min(9000, f * 7), t); lp.frequency.exponentialRampToValueAtTime(Math.min(3000, f * 2.5), t + .7);
   g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(a, t + .006); g.gain.setTargetAtTime(a * .28, t + .01, .35); g.gain.setTargetAtTime(0, end, .06); lp.connect(g); g.connect(dest);
@@ -341,9 +341,17 @@ let dl = null; const hosted = !!window.claude?.use;
 if (hosted) window.claude.use('downloads').then(d => (dl = d)).catch(() => {});
 async function deliver(filename, data) { // Claude-ban a beépített mentés, önálló alkalmazásként sima letöltés
   if (hosted) { dl = dl || await Promise.race([window.claude.use('downloads'), new Promise(r => setTimeout(r, 8000, null))]); if (!dl) throw { code: 'unavailable' }; return dl.save({ filename, data }); }
-  const a = document.createElement('a'); a.href = URL.createObjectURL(data instanceof Blob ? data : new Blob([data])); a.download = filename; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  const blob = data instanceof Blob ? data : new Blob([data]);
+  if (matchMedia('(pointer:coarse)').matches && navigator.canShare) {
+    const type = { png: 'image/png', pdf: 'application/pdf', svg: 'image/svg+xml', zip: 'application/zip', json: 'application/json' }[filename.split('.').pop()], file = new File([blob], filename, { type });
+    if (navigator.canShare({ files: [file] })) {
+      try { return await navigator.share({ files: [file] }); }
+      catch (e) { if (e.name === 'AbortError') throw { code: 'declined' }; if (e.name === 'NotAllowedError') throw { code: 'tap', file }; }
+    }
+  }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = filename; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
 }
-function openExport() { stop(); $('xMsg').textContent = ''; $('dExp').showModal(); }
+function openExport() { stop(); $('xShare').hidden = true; $('xMsg').textContent = ''; $('dExp').showModal(); }
 function library() {
   const l = store.get('kotta.lib') || {}, box = $('lib'); box.replaceChildren();
   Object.values(l).sort((a, b) => b.at - a.at).forEach(s => {
@@ -363,9 +371,14 @@ function dialogs() {
   FMT.forEach(([n, t, x, fn]) => {
     const b = document.createElement('button'), h = document.createElement('b'), s = document.createElement('span'); h.textContent = n; s.textContent = t; b.append(h, s); b.id = 'x-' + n.toLowerCase();
     b.onclick = async () => {
-      const m = $('xMsg'); m.textContent = 'Készül…';
+      const m = $('xMsg'), s = $('xShare'); s.hidden = true; m.textContent = 'Készül…';
       try { await deliver(fname() + x, await fn()); m.textContent = 'Elmentve: ' + fname() + x; }
-      catch (e) { m.textContent = { declined: 'A mentést megszakítottad.', rate_limited: 'Már nyitva van egy mentési kérés. Próbáld újra egy pillanat múlva.', host_unavailable: 'Ez az app nem tud fájlt menteni. Nyisd meg a kottaírót böngészőben.' }[e?.code] || 'Itt nem sikerült menteni. Nyisd meg a kottaírót böngészőben, és próbáld újra.'; }
+      catch (e) {
+        if (e?.code === 'tap') { // az iPhone új koppintást kér, ha a fájl elkészítése sokáig tartott
+          m.textContent = 'Elkészült: ' + e.file.name; s.hidden = false;
+          s.onclick = async () => { try { await navigator.share({ files: [e.file] }); s.hidden = true; } catch {} }; return;
+        }
+        m.textContent = { declined: 'A mentést megszakítottad.', rate_limited: 'Már nyitva van egy mentési kérés. Próbáld újra egy pillanat múlva.', host_unavailable: 'Ez az app nem tud fájlt menteni. Nyisd meg a kottaírót böngészőben.' }[e?.code] || 'Itt nem sikerült menteni. Nyisd meg a kottaírót böngészőben, és próbáld újra.'; }
     }; $('fmt').append(b);
   });
   $('files').onclick = () => { stop(); save(); library(); $('dLib').showModal(); };
@@ -385,4 +398,6 @@ function start(d) {
 }
 const hot = window.claude?.hot; hot?.snapshot?.(() => ({ sc, sel }));
 if (hot?.ready) hot.ready(start); else start(hot?.data);
+// Önálló webalkalmazásként: internet nélküli működés, tartós tárhely
+if (!hosted && location.protocol.startsWith('http')) { navigator.serviceWorker?.register('sw.js').catch(() => {}); navigator.storage?.persist?.().catch(() => {}); }
 }

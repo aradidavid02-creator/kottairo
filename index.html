@@ -3,9 +3,16 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Kottaíró</title>
 <meta name="claude:search" content="Magyar nyelvű kottaszerkesztő alkalmazás (sheet music / music notation editor, kottakészítő). Hangokat lehet beírni a vonalrendszerre koppintva vagy zongorabillentyűkkel, visszajátszani, dalszöveget és akkordjelet adni hozzájuk, majd PNG, PDF, SVG, MusicXML és MIDI formátumban menteni. Fehér kottalap bordó fejléc és fekete zongora között.">
+<meta name="theme-color" content="#75172f">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Kottaíró"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon-180.png"><link rel="icon" href="icon-192.png">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=Libre+Caslon+Text&display=swap">
 <style>
-:root{color-scheme:light dark;--wine:light-dark(#75172f,#4f0f20);--wine2:light-dark(#8f2440,#6b1a30);--paper:#fff;--ink:#17121a;--desk:light-dark(#e9dfe2,#1c1417);--lac:#17121a;--lac2:#2b242e;--lac3:#443a48;--iv:#fffdf8;--sel:#1557ff}
+:root{--c1:#75172f;--c2:#8f2440;--c3:#e9dfe2;--c4:#fff;--c5:#17121a;--c6:#b9a7ad;--c7:#fff;--c8:#f6eef0;--c9:#ecdde1}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--c1:#4f0f20;--c2:#6b1a30;--c3:#1c1417;--c4:#2b2125;--c5:#f6eef0;--c6:#705c63;--c7:#1c1417;--c8:#3d2d33;--c9:#523c44}}
+:root[data-theme=dark]{--c1:#4f0f20;--c2:#6b1a30;--c3:#1c1417;--c4:#2b2125;--c5:#f6eef0;--c6:#705c63;--c7:#1c1417;--c8:#3d2d33;--c9:#523c44}
+:root{color-scheme:light dark;--wine:var(--c1);--wine2:var(--c2);--paper:#fff;--ink:#17121a;--desk:var(--c3);--lac:#17121a;--lac2:#2b242e;--lac3:#443a48;--iv:#fffdf8;--sel:#1557ff}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%;margin:0;overflow:hidden}
@@ -39,7 +46,7 @@ header svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;s
 <style>
 main{position:relative;background:var(--desk);overflow:auto;overscroll-behavior:contain}
 #sheet{background:var(--paper);min-height:100%;max-width:1240px;margin:0 auto;padding:0 0 60px;position:relative;box-shadow:0 0 30px #0003}
-#sheet svg{display:block;width:100%;height:auto;touch-action:pan-y;cursor:crosshair}#sheet.mode-e svg{cursor:default}
+#sheet svg{display:block;width:100%;height:auto;touch-action:pan-y;cursor:crosshair;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}#sheet.mode-e svg{cursor:default}
 #sheet .cim{cursor:pointer;user-select:none}
 #zoom{position:sticky;bottom:10px;float:right;margin:-54px 12px 0 0;display:flex;background:var(--lac);border-radius:10px;z-index:2}
 #zoom button{font-size:20px}
@@ -67,6 +74,7 @@ main{position:relative;background:var(--desk);overflow:auto;overscroll-behavior:
 .k{position:absolute;top:0;width:25px;height:60%;min-height:0!important;background:linear-gradient(#3b333f,#17121a 75%,#4a4150);z-index:1}
 #keys .on{background:#8fb0ff}
 @media(max-height:640px){#hint{padding-block:2px;min-height:26px}#piano{height:80px}}
+@media(max-height:480px){#hint,#piano{display:none}#dock{padding-top:6px}}
 </style>
 <section id="dock" aria-label="Eszközök">
 <p id="hint" aria-live="polite"><span></span></p>
@@ -75,18 +83,18 @@ main{position:relative;background:var(--desk);overflow:auto;overscroll-behavior:
 <div id="piano"><div id="keys"></div></div>
 </section>
 <style>
-dialog{border:0;border-radius:14px;padding:22px;width:min(560px,calc(100vw - 24px));max-height:calc(100% - 24px);overflow:auto;background:light-dark(#fff,#2b2125);color:light-dark(#17121a,#f6eef0);box-shadow:0 20px 60px #0008}
+dialog{border:0;border-radius:14px;padding:22px;width:min(560px,calc(100vw - 24px));max-height:calc(100% - 24px);overflow:auto;background:var(--c4);color:var(--c5);box-shadow:0 20px 60px #0008}
 dialog::backdrop{background:#1a0a10a0}
 dialog h2{font:400 26px/1.1 'Libre Caslon Text',Georgia,serif;margin:0 0 16px}
 dialog label{display:grid;gap:4px;font-size:14px;font-weight:500}
-dialog input,dialog select{height:46px;border:1.5px solid light-dark(#b9a7ad,#705c63);border-radius:8px;background:light-dark(#fff,#1c1417);padding:0 10px;font-size:16px;width:100%}
+dialog input,dialog select{height:46px;border:1.5px solid var(--c6);border-radius:8px;background:var(--c7);padding:0 10px;font-size:16px;width:100%}
 .g{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.g .full{grid-column:1/-1}
 .a{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}
 .p{background:var(--wine);color:#fff;padding:0 18px;font-weight:600}.s{border:1.5px solid currentColor;padding:0 16px}
 .fmt,.lib{display:grid;gap:8px}
-.fmt button{text-align:left;padding:10px 14px;background:light-dark(#f6eef0,#3d2d33);display:grid;grid-template-columns:84px minmax(0,1fr);gap:12px;align-items:center;font-size:14px}.fmt button:hover{background:light-dark(#ecdde1,#523c44)}
+.fmt button{text-align:left;padding:10px 14px;background:var(--c8);display:grid;grid-template-columns:96px minmax(0,1fr);gap:12px;align-items:center;font-size:14px}.fmt button:hover{background:var(--c9)}
 .fmt b{font-size:18px}.msg{margin:14px 0 0;font-size:14px;min-height:20px}
-.lib div{display:flex;gap:6px;background:light-dark(#f6eef0,#3d2d33);border-radius:8px}.lib .o{flex:1;text-align:left;padding:6px 14px;overflow:hidden;text-overflow:ellipsis}.lib .cur{font-weight:600}.lib .x{padding:0 14px;font-size:14px}
+.lib div{display:flex;gap:6px;background:var(--c8);border-radius:8px}.lib .o{flex:1;text-align:left;padding:6px 14px;overflow:hidden;text-overflow:ellipsis}.lib .cur{font-weight:600}.lib .x{padding:0 14px;font-size:14px}
 </style>
 <dialog id="dSet" aria-labelledby="hSet"><h2 id="hSet">Kotta beállításai</h2><form method="dialog" id="fSet">
 <div class="g"><label class="full">Cím<input id="sTitle" maxlength="200" autocomplete="off"></label><label class="full">Szerző<input id="sComp" maxlength="200" autocomplete="off"></label>
@@ -102,7 +110,7 @@ dialog input,dialog select{height:46px;border:1.5px solid light-dark(#b9a7ad,#70
 <p class="msg">A már beírt hangok magassága nem változik, csak az előjegyzésük.</p>
 <div class="a"><button class="p" id="cOk">Kész</button><button class="s" type="button" id="cDel">Váltás törlése</button><button class="s" type="button" data-close>Mégse</button></div>
 <div id="cHave"><p class="msg">Váltások ebben a kottában:</p><div class="a" id="cList" style="margin-top:4px"></div></div></form></dialog>
-<dialog id="dExp" aria-labelledby="hExp"><h2 id="hExp">Mentés és exportálás</h2><div class="fmt" id="fmt"></div><p class="msg" id="xMsg" role="status"></p><div class="a"><button class="s" data-close>Bezárás</button></div></dialog>
+<dialog id="dExp" aria-labelledby="hExp"><h2 id="hExp">Mentés és exportálás</h2><div class="fmt" id="fmt"></div><p class="msg" id="xMsg" role="status"></p><button class="p" id="xShare" hidden>Fájl mentése vagy megosztása</button><div class="a"><button class="s" data-close>Bezárás</button></div></dialog>
 <dialog id="dLib" aria-labelledby="hLib"><h2 id="hLib">Kottáim</h2><div class="lib" id="lib"></div><p class="msg" id="lMsg" role="status">A kották ebben a böngészőben tárolódnak. Biztonsági másolatnak ments szerkeszthető fájlt is.</p><div class="a"><button class="p" id="new">Új kotta</button><button class="s" id="open">Fájl megnyitása</button><button class="s" data-close>Bezárás</button></div><input type="file" id="file" accept=".json,application/json" hidden></dialog>
 <script src="vexflow.js"></script><script src="kotta.js"></script><script src="app.js"></script>
 </body></html>
