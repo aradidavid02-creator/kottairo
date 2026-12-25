@@ -485,6 +485,7 @@ function listen(btn, startFn) { const on = A.src && A.srcBtn === btn; quiet(); i
 function hearScore(bus) { const P = K.perform(A.score), spt = 60 / A.score.tempo / K.Q, t0 = ac.currentTime + .1; let i = 0; const f = () => { while (i < P.notes.length && t0 + P.notes[i].t * spt < ac.currentTime + .8) { const n = P.notes[i++]; tone(n.n, Math.max(ac.currentTime, t0 + n.t * spt), n.len * spt * .95, n.v, bus); } }; f(); const iv = setInterval(f, 150); return { len: P.end * spt, stop: () => clearInterval(iv) }; }
 function hearOrig(bus) { const s = ac.createBufferSource(); s.buffer = A.buf; s.connect(bus); s.start(); return { len: Math.min(A.buf.duration, MAXS), stop: () => { try { s.stop(); } catch {} } }; }
 function audioDialog() {
+  if (!$('dAud')) return; // frissítés közben még a régi oldal is betöltődhet
   TIMES.forEach(t => { $('aTime').add(new Option(t, t)); $('aTime2').add(new Option(t, t)); }); $('aTime').value = '4/4';
   $('audio').onclick = () => { stop(); show('aStart'); $('dAud').showModal(); };
   $('dAud').addEventListener('close', () => { A.job++; endRec(); quiet(); A.buf = A.data = A.notes = null; $('aPrev').replaceChildren(); });
