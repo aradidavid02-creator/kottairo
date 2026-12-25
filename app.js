@@ -1,7 +1,7 @@
 /* app.js – a felület: eszköztár, koppintás, billentyűzet, lejátszás, mentés. */
 {
 const $ = id => document.getElementById(id), K = Kotta, svgNS = 'http://www.w3.org/2000/svg';
-let sc, sel = { st: 0, i: -1 }, mode = 'w', cur = { d: 4, dot: false, trip: false, acc: null, chord: false }, zoom = 1, view, past = [], future = [], playing = null;
+let sc, sel = { st: 0, i: -1 }, mode = 'w', cur = { d: 4, dot: false, trip: false, acc: null, chord: false }, zoom = 1, fs = false, view, past = [], future = [], playing = null;
 const store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
 const DN = { 1: 'egész', 2: 'fél', 4: 'negyed', 8: 'nyolcad', 16: 'tizenhatod', 32: 'harmincketted' };
 
@@ -24,9 +24,9 @@ function load(s) { stop(); sc = s; sel = { st: 0, i: s.parts[0].length - 1 }; pa
 // ---------- rajzolás ----------
 function render(keep) {
   const box = $('sheet'), cw = box.clientWidth || 360;
-  view = K.draw(sc, { W: Math.max(330, cw / zoom / (cw < 600 ? 1 : 1.2)), screen: true, sel: sel.i >= 0 ? sel : null });
+  view = K.draw(sc, { W: Math.max(330, cw / zoom / (cw < 600 ? 1 : 1.2)), screen: !fs, sel: !fs && sel.i >= 0 ? sel : null });
   box.replaceChildren(view.svg); box.className = 'mode-' + mode;
-  if (mode === 'w') caret();
+  if (mode === 'w' && !fs) caret();
   $('name').textContent = sc.title || 'Névtelen kotta'; $('undo').disabled = !past.length; $('redo').disabled = !future.length;
   panel(); if (!keep) reveal();
 }
@@ -42,6 +42,16 @@ function reveal() {
   const m = $('main'), f = view.svg.getBoundingClientRect().width / view.W, r = view.rows[h.si], a = r.y0 * f, b = r.y1 * f + 10;
   if (h.si === 0 && b < m.clientHeight) { if (m.scrollTop > a) m.scrollTop = 0; }
   else if (b > m.scrollTop + m.clientHeight) m.scrollTop = b - m.clientHeight + 10; else if (a < m.scrollTop) m.scrollTop = a - 10;
+}
+
+/* Teljes képernyő: csak a kész kotta, eszközök és kijelölés nélkül. Ahol a böngésző engedi,
+   a valódi teljes képernyőt is bekapcsolja; iPhone-on az oldal tölti ki a helyet. */
+function setFull(on) {
+  if (on === fs) return; stop(); fs = on; document.body.classList.toggle('fs', on);
+  const b = $('full'), t = on ? 'Kilépés a teljes képernyőből' : 'Teljes képernyő'; b.ariaLabel = b.title = t;
+  b.querySelector('path').setAttribute('d', on ? 'M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5' : 'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5');
+  try { if (on) document.documentElement.requestFullscreen?.()?.catch(() => {}); else if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); } catch {}
+  render();
 }
 
 // ---------- szerkesztés ----------
@@ -214,10 +224,10 @@ function wire() {
   const box = $('sheet');
   const isHead = e => { const p = pt(e), w = where(p), h = w && hitAt(p, w); return h && h.d < 9 && h.h.ks.length ? { ...h, w } : null; };
   // hangfejről induló húzásnál ne görgessen az oldal
-  box.addEventListener('touchstart', e => { if (e.touches.length === 1 && view && isHead(e.touches[0])) e.preventDefault(); }, { passive: false });
-  box.onpointerdown = e => { if (!view || e.button) return; if (e.target.classList?.contains('cim')) { down = null; return; } if (document.activeElement?.matches('input')) document.activeElement.blur(); down = { x: e.clientX, y: e.clientY, head: isHead(e), moved: false, id: e.pointerId }; };
+  box.addEventListener('touchstart', e => { if (e.touches.length === 1 && view && !fs && isHead(e.touches[0])) e.preventDefault(); }, { passive: false });
+  box.onpointerdown = e => { if (!view || fs || e.button) return; if (e.target.classList?.contains('cim')) { down = null; return; } if (document.activeElement?.matches('input')) document.activeElement.blur(); down = { x: e.clientX, y: e.clientY, head: isHead(e), moved: false, id: e.pointerId }; };
   box.onpointermove = e => {
-    if (!view) return;
+    if (!view || fs) return;
     if (!down) { if (e.pointerType === 'mouse' && mode === 'w') { const p = pt(e), w = where(p); showGhost(p.x, w && !hitAt(p, w) ? w : null); } return; }
     if (Math.hypot(e.clientX - down.x, e.clientY - down.y) > 6 && !down.moved) { down.moved = true; if (down.head) try { box.setPointerCapture(down.id); } catch {} }
     if (down.moved && down.head) { const b = down.head, y = pt(e).y, s = Math.max(7, Math.min(62, K.CLEF[sc.clefs[b.w.st]].b + Math.round((b.w.t + 40 - y) / 5))); down.s = s; showGhost((b.h.x0 + b.h.x1) / 2, { ...b.w, s }); }
@@ -225,6 +235,7 @@ function wire() {
   box.onpointerleave = () => { if (!down) { ghost?.remove(); ghost = null; } };
   box.onpointercancel = () => { down = null; ghost?.remove(); };
   box.onpointerup = e => {
+    if (fs) return;
     if (!down) { if (e.target.classList?.contains('cim')) openSetup(); return; }
     const d = down; down = null; ghost?.remove();
     if (d.moved && d.head) {
@@ -247,6 +258,7 @@ function wire() {
   };
   addEventListener('keydown', e => {
     if (document.querySelector('dialog[open]') || /INPUT|SELECT/.test(e.target.tagName)) return;
+    if (fs) { if (e.key === 'Escape') setFull(false); else if (e.key === ' ' && e.target.tagName !== 'BUTTON') { e.preventDefault(); toggle(); } return; }
     const c = e.key.toLowerCase(), mod = e.ctrlKey || e.metaKey; let hit = true;
     if (mod && c === 'z') e.shiftKey ? travel(future, past) : travel(past, future); else if (mod && c === 'y') travel(future, past);
     else if (mod && c === 's') openExport(); else if (mod && e.key === 'ArrowUp') shift(7); else if (mod && e.key === 'ArrowDown') shift(-7);
@@ -387,6 +399,7 @@ function dialogs() {
   $('file').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; try { const s = K.clean(JSON.parse(await f.text())); if ((store.get('kotta.lib') || {})[s.id]) s.id = K.blank().id; load(s); $('dLib').close(); } catch { $('lMsg').textContent = 'Ez a fájl nem innen mentett kottafájl (.json), ezért nem nyitható meg.'; } };
   $('undo').onclick = () => travel(past, future); $('redo').onclick = () => travel(future, past); $('play').onclick = toggle;
   const z = f => { zoom = Math.max(.6, Math.min(2.2, zoom * f)); store.set('kotta.zoom', zoom); stop(); render(true); }; $('zi').onclick = () => z(1.15); $('zo').onclick = () => z(1 / 1.15);
+  $('full').onclick = () => setFull(!fs); document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) setFull(false); });
 }
 // ---------- indulás ----------
 function start(d) {

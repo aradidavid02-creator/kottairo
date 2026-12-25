@@ -49,10 +49,13 @@ main{position:relative;background:var(--desk);overflow:auto;overscroll-behavior:
 #sheet svg{display:block;width:100%;height:auto;touch-action:pan-y;cursor:crosshair;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}#sheet.mode-e svg{cursor:default}
 #sheet .cim{cursor:pointer;user-select:none}
 #zoom{position:sticky;bottom:10px;float:right;margin:-54px 12px 0 0;display:flex;background:var(--lac);border-radius:10px;z-index:2}
-#zoom button{font-size:20px}
+#zoom button{font-size:20px}#zoom svg{width:22px;height:22px;display:block;margin:auto;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+body.fs{grid-template-rows:minmax(0,1fr);background:var(--paper)}body.fs header,body.fs #dock{display:none}
+body.fs main{background:var(--paper);padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+body.fs #sheet{max-width:none;box-shadow:none}body.fs #sheet svg,body.fs #sheet .cim{cursor:default}body.fs #zoom{opacity:.85}
 #load{color:var(--ink);padding:40px 20px}
 </style>
-<main id="main"><div id="sheet"><p id="load">A kottarajzoló betöltése…</p></div><div id="zoom"><button id="zo" aria-label="Kicsinyítés">−</button><button id="zi" aria-label="Nagyítás">+</button></div></main>
+<main id="main"><div id="sheet"><p id="load">A kottarajzoló betöltése…</p></div><div id="zoom"><button id="zo" aria-label="Kicsinyítés">−</button><button id="zi" aria-label="Nagyítás">+</button><button id="full" aria-label="Teljes képernyő" title="Teljes képernyő"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button></div></main>
 <style>
 #dock{background:var(--lac);padding-bottom:env(safe-area-inset-bottom)}
 #hint{margin:0;padding:7px max(16px,env(safe-area-inset-left));font-size:14px;color:#d9d0d6;min-height:34px;display:flex;gap:10px;align-items:center;justify-content:space-between}

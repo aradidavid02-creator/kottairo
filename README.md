@@ -20,6 +20,7 @@ Magyar nyelvű, böngészőben futó kottaszerkesztő. Érintőképernyőn és s
 - Pontozás, triola, szünet, akkord, átkötés, kötőív, ismétlőjel, hangerő, artikuláció, dalszöveg, akkordjel
 - Ütem- és hangnemváltás darab közben
 - Violin-, basszus- és altkulcs, zongora, ének + zongora
+- Teljes képernyős nézet a kész kottához
 - Lejátszás, visszavonás, automatikus mentés a böngészőben
 - Mentés PNG, PDF, SVG, MusicXML + MIDI (ZIP) és szerkeszthető JSON formátumban
 
